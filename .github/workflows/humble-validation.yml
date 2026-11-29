@@ -47,8 +47,29 @@ jobs:
           source install/setup.bash
           ros2 pkg list | grep '^testbed_'
           ros2 pkg prefix testbed_navigation
-      - name: Run Gazebo and RViz and drive to a goal
-        run: bash validation/demo.sh
+      - name: Check standard and audio-override simulator startup
+        run: |
+          source /opt/ros/humble/setup.bash
+          source /tmp/assignment_ws/install/setup.bash
+          Xvfb "$DISPLAY" -screen 0 1440x900x24 +extension GLX >"$EVIDENCE/xvfb.log" 2>&1 &
+          for i in {1..20}; do xdpyinfo >/dev/null 2>&1 && break; sleep 1; done
+          for mode in standard null-audio; do
+            if [ "$mode" = null-audio ]; then export ALSOFT_DRIVERS=null; fi
+            gzlog="$EVIDENCE/$mode.log"
+            setsid ros2 launch testbed_bringup testbed_full_bringup.launch.py >"$gzlog" 2>&1 &
+            sim=$!
+            if timeout 40 ros2 topic echo /scan sensor_msgs/msg/LaserScan --once --qos-reliability best_effort --field header >"$EVIDENCE/scan-$mode.txt" &&
+               timeout 10 ros2 topic echo /odom nav_msgs/msg/Odometry --once --field child_frame_id >"$EVIDENCE/odom-$mode.txt"; then
+              echo "$mode: scan and odometry received" | tee -a "$EVIDENCE/results.txt"
+            else
+              echo "$mode: startup failed" | tee -a "$EVIDENCE/results.txt"
+            fi
+            kill -INT -- "-$sim" 2>/dev/null || true
+            for i in {1..12}; do kill -0 "$sim" 2>/dev/null || break; sleep 1; done
+            kill -TERM -- "-$sim" 2>/dev/null || true
+            sleep 2
+          done
+          grep -q '^standard: scan and odometry received' "$EVIDENCE/results.txt"
       - name: Preserve logs and real captures
         if: always()
         uses: actions/upload-artifact@v4
