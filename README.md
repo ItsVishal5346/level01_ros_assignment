@@ -1,130 +1,70 @@
-# Level 1: ROS2 Navigation Assignment - Vishal Satish Kakade
+# ROS 2 navigation for Testbed-T1.0.0
 
-## Overview
-At ERIC Robotics, we’re big believers in building software with modularity. The nav2 stack reflects this perfectly with flexible, plugin-based framework, allowing you to pick and choose which pieces you need and run them independently. In this assignment, you’ll walk through the navigation workflow step by step—manually creating and calling actions—to bring an autonomous robot to life.
+[Implementation](https://github.com/ItsVishal5346/level01_ros_assignment/tree/feature/testbed-navigation) · [Package guide](https://github.com/ItsVishal5346/level01_ros_assignment/blob/feature/testbed-navigation/testbed_navigation/README.md) · [Simulation evidence](https://github.com/ItsVishal5346/level01_ros_assignment/tree/feature/testbed-navigation/evidence) · [Original assignment](https://github.com/ItsVishal5346/level01_ros_assignment/blob/9319e89388e875f43cd13711224b750ddee5a3e3/README.md)
 
-**Here’s what to do:**
-1. We have shared some starter code for the 'Testbed-T1.0.0', a simple open-source robot developed by the team here at ERIC Robotics. **Please note that there are some bugs intentionally left in the starter code that you will need to identify and fix. You also need to make a text file listing the bugs you were able to identify and how did you fix them and add that file in the root directory outside the navigation package** Your task is to develop a new ROS2 package called `testbed_navigation` to manage the navigation workflow for this robot.
-2. However, rather than simply calling `nav2_bringup`, in this assignment you will manually build the required action components (i.e., using the `map_server`, `amcl`, `planner` plugins, and `bt_` plugins) to run ros2 navigation, by working directly with the respective `nav2` plugins.
-3. i.e., In the `testbed_navigation` package, write individual launch files to load a map, perform localization, and navigate using the plugins provided by `nav2`.
-4. Document your process so we can see how you tackled the task.
+The goal is to move a simulated mobile robot to a selected map position while keeping map loading, localization and navigation independently launchable. The project configures individual Nav2 servers for the ERIC Robotics testbed.
 
-This assignment gives you hands-on experience with ROS2’s navigation plugins, while showcasing your ability to design modular and effective robotics solutions.
+**Choose the implementation branch before building.** The default branch contains the starter simulation. The navigation package lives on `feature/testbed-navigation`.
 
-### Deadline & submissions
-1. Four days (96 hrs) from the moment you accept the assignment.
-2. All applicants should fork the repository for the assignment. To submit your code, after completion create a Pull Request (PR) back to the `main` branch. You can commit any number of times to your fork before your deadline.
+| Branch | What to look for |
+| --- | --- |
+| `main` | Robot description, Gazebo worlds, bringup and map |
+| [feature/testbed-navigation](https://github.com/ItsVishal5346/level01_ros_assignment/tree/feature/testbed-navigation) | Navigation package, [starter fixes](https://github.com/ItsVishal5346/level01_ros_assignment/blob/feature/testbed-navigation/BUGS_FIXED.txt), integration test and recorded trial |
+| [validation/humble-4f34eff](https://github.com/ItsVishal5346/level01_ros_assignment/tree/validation/humble-4f34eff) | Separate Humble validation work |
 
-## Repository Structure
+## One recorded simulation
 
+The [validation workflow](https://github.com/ItsVishal5346/level01_ros_assignment/actions/runs/46238095060) completed successfully. The [goal log](https://github.com/ItsVishal5346/level01_ros_assignment/blob/feature/testbed-navigation/evidence/logs/goal.log) records `SUCCEEDED` for a simulated navigation trial. The documented target was (1.00, 5.00) in the map frame.
+
+![RViz view of the robot and laser scan against the occupancy map at the end of the recorded trial](https://raw.githubusercontent.com/ItsVishal5346/level01_ros_assignment/34cc68447ca8d325d17c71279e1aa97932bfb4bd/evidence/screenshots/06-result.png)
+
+[View all six Gazebo and RViz captures](https://github.com/ItsVishal5346/level01_ros_assignment/tree/feature/testbed-navigation/evidence/screenshots). This clear-space trial does not establish obstacle-course performance or physical robot safety.
+
+## Navigation architecture
+
+```mermaid
+flowchart TD
+  A[Map server] --> B[AMCL localization]
+  C[Gazebo laser and odometry] --> B
+  B --> D[Map frame pose]
+  E[RViz goal] --> F[Behavior tree navigator]
+  F --> G[NavFn planner]
+  D --> G
+  G --> H[DWB controller]
+  H --> I[Velocity commands to simulation]
 ```
-ros_nav2_assignment/
-├── testbed_description/
-│   ├── launch/            # Launch the full base simulation
-│   ├── meshes/
-│   ├── rviz/            # RVIZ configuration files
-│   └── urdf/            # URDF files for Testbed-T1.0.0
-├── testbed_gazebo/
-│   ├── worlds/            # Simulation world files
-│   ├── launch/            # Launch files for Gazebo
-│   └── models/            # Misc. Gazebo model files
-├── testbed_bringup/
-│   ├── launch/            # Launch file for bringing up the robot
-│   └── maps/              # Predefined map of the test environment
-├── help.md                # Guidelines and FAQs
-└── README.md              # Instructions for the assignment
+
+`testbed_description` defines the robot and RViz profiles. `testbed_gazebo` provides the world and spawn logic. `testbed_bringup` starts the simulation and supplies the map. The [navigation package](https://github.com/ItsVishal5346/level01_ros_assignment/tree/feature/testbed-navigation/testbed_navigation) contains launch files, YAML parameters and the map integration test.
+
+## Build and test
+
+Use Ubuntu 22.04, ROS 2 Humble Desktop, Gazebo Classic 11 with ROS plugins, RViz2 and a graphical display. Install colcon and initialize rosdep as described in the package guide. Start with a fresh workspace.
+
+```bash
+source /opt/ros/humble/setup.bash
+mkdir -p ~/assignment_ws/src
+cd ~/assignment_ws
+git clone -b feature/testbed-navigation https://github.com/ItsVishal5346/level01_ros_assignment.git src/level01_ros_assignment
+rosdep update
+rosdep install --from-paths src --ignore-src --rosdistro humble -r -y
+colcon build --symlink-install
+source install/setup.bash
+ros2 pkg prefix testbed_navigation
+ROS_DOMAIN_ID=57 colcon test --packages-select testbed_navigation --event-handlers console_direct+
+colcon test-result --verbose
 ```
 
-## Assignment Objective
-Your goals are to:
-1. Learn how to configure and use ROS2 `nav2` plugins in independent files.
-2. Set up manual map loading and localization for the given simulation environment.
-3. Implement the required navigation plugins to handle robot navigation in the `testbed_navigation` package. Only basic navigational functionality is expected in this assignment, so choose your plugins accordingly.
+The automated test exercises map loading. The complete goal trial is a separate check.
 
-## Requirements
+## Launch in order
 
-To get started, you’ll need:
-- ROS2 Humble installed. (Install from [Humble Installation](https://docs.ros.org/en/humble/Installation.html)) (You will need Ubuntu 22.04/Windows 10 for this. More in the help section.)
-- Gazebo simulator (version 11.10.2 is compatible with ROS2 Humble) (Install from [Gazebo Installation](https://classic.gazebosim.org/tutorials?tut=install_ubuntu)) and Rviz simulator.
-- Basic to intermediate knowledge of ROS2 navigation concepts.
-- Familiarity with creating and managing ROS2 packages, actions, and parameter files.
-- The reference documentation for the `nav2` stack is going to be your best friend for this assignment: [Nav2 Documentation](https://navigation.ros.org/).
+In each new terminal, run `source /opt/ros/humble/setup.bash` followed by `source ~/assignment_ws/install/setup.bash`. Keep each process running while starting the next.
 
-## Instructions
+| Terminal | Command | Check |
+| --- | --- | --- |
+| 1 | `ros2 launch testbed_bringup testbed_full_bringup.launch.py` | Robot spawns in Gazebo and RViz opens |
+| 2 | `ros2 launch testbed_navigation map_loader.launch.py` | Map appears in RViz |
+| 3 | `ros2 launch testbed_navigation localization.launch.py` | Set the initial pose in RViz and check laser alignment |
+| 4 | `ros2 launch testbed_navigation navigation.launch.py` | Wait for active servers, then send a reachable goal |
 
-### 1. Setting Up the Repository
-1. Create your workspace:
-    ```bash
-    mkdir -p ~/assignment_ws/src
-    ```
-2. Fork this repository to your GitHub account, then clone your fork:
-   ```bash
-   cd ~/assignment_ws/src
-   git clone <your-fork-url>
-   ```
-2. Build the workspace:
-   ```bash
-   cd ~/assignment_ws/
-   colcon build
-   source install/setup.bash
-   ```
-
-### 2. Launching the Simulation Environment
-1. Start the full simulation using:
-   ```bash
-   ros2 launch testbed_bringup testbed_full_bringup.launch.py
-   ```
-   This brings up the testbed environment in Gazebo and Rviz.
-
-### 3. Creating the `testbed_navigation` Package
-1. In your workspace, create a new package:
-   ```bash
-   ros2 pkg create testbed_navigation --build-type ament_cmake
-   ```
-2. Set up the necessary directories for parameters, launch files, and scripts.
-3. Write proper build commands in CMakeLists.txt for your navigation package.
-
-### 4. Map Loading
-1. Use the map provided in `testbed_bringup/maps/testbed_world.yaml`.
-2. Write actions in the launch file `testbed_navigation/launch/map_loader.launch.py` to load the map using the `map_server` plugin.
-3. Test and confirm that the map is loaded correctly in Rviz.
-
-### 5. Localization
-1. Implement localization with the AMCL plugin:
-   - Write a parameter file for AMCL in `testbed_navigation/config/amcl_params.yaml`.
-   - Create actions in the launch file `testbed_navigation/launch/localization.launch.py` to run AMCL.
-   - Verify that the robot can localize itself in the simulated environment using Rviz.
-
-### 6. Navigation
-1. Set up navigation using `nav2` plugins:
-   - Configure parameter files for the global and local planners, behaviour tree plugins and any other nav2 plugin you want to use, like 'collision_monitor' or 'velocity_smoother', in `testbed_navigation/config/nav2_params.yaml`.
-   - Write actions in the launch file `testbed_navigation/launch/navigation.launch.py` to bring up the navigation workflow.
-2. Test the navigation setup by sending goals to the robot and observing its behavior.
-
-### 7. Deliverables
-1. Submit your completed `testbed_navigation` package with:
-   - Parameter files for map loading, localization, and navigation.
-   - Launch files for each component.
-   - A `README.md` describing your approach and any challenges you faced.
-2. Provide a short video or screenshots showing your robot performing localization and navigation.
-
-### 8. Evaluation Criteria
-We’ll be looking for:
-- A functional manual navigation setup.
-- Clear, well-structured parameter files and launch files.
-- A modular, well-documented implementation.
-- Successful localization and navigation in the simulation.
-
-## Notes
-- You’re welcome to modify the robot description or simulation setup to better suit your implementation.
-- Thorough testing is encouraged to ensure everything works as expected.
-- If you have questions, check out the help section and don’t hesitate to reach out to us.
-- Lastly, we encourage you to share your code for review—even if it’s still a work in progress.
----
-
-We’re excited to see how you approach this task. Good luck, and happy coding! :)
-
-## Contact Info 
- - Name: Your full name
- - Contact number: Your contact number
- - Email Address: Your email address
+Inspect the action result alongside the simulated motion. Separating these stages makes map, pose and controller problems easier to isolate. Repeatable trials across starting poses, blocked routes and recovery cases would provide stronger evidence.
